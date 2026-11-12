@@ -10,6 +10,9 @@
 #include <nav_msgs/Odometry.h>
 #include <tf2/LinearMath/Quaternion.h> 
 #include<cmath>
+#include <tf2_ros/transform_broadcaster.h>
+#include <geometry_msgs/TransformStamped.h>
+
 
 namespace hero_chassis_controller {
 
@@ -30,8 +33,11 @@ class HeroChassisController
   void setpidcommand(const double &target_fl,const double &target_fr,const double &target_bl,
                      const double &target_br,const ros::Duration &period); //pid命令发送
   void packOdometry(const ros::Time & time,std::string father ,std::string child ,
-                                            double vx , double vy ,double az ,double theta_);
+                                            double vx , double vy ,double az ,double theta_); //这个嘛.. 同时发布一个tf
 
+  void base_cmd_vel(double vx,double vy, double az, const ros::Duration& period);
+
+  void odom_cmd_vel(double vx,double vy,double az ,const ros::Duration& period);
  private:
   hardware_interface::JointHandle left_front_wheel_joint_;
   hardware_interface::JointHandle right_front_wheel_joint_;
@@ -69,6 +75,10 @@ class HeroChassisController
     double sum_odom_theta_;
 
     double pi;
+
+    tf2_ros::TransformBroadcaster tf_broadcaster_; //创建 tf发布者
+
+    std::string cmd_vel_frame_; //这个用来看 现在的命令形式
 };
 
 }  // namespace hero_chassis_controller

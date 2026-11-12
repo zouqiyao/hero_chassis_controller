@@ -21,6 +21,7 @@ bool HeroChassisController::init(hardware_interface::EffortJointInterface* hw,
   }
 
   ros::NodeHandle pid_nh(controller_nh, "wheel_pid");
+
   pid_fl_.init(pid_nh);
   pid_fr_.init(pid_nh);
   pid_bl_.init(pid_nh);
@@ -44,6 +45,8 @@ bool HeroChassisController::init(hardware_interface::EffortJointInterface* hw,
   sum_odom_theta_ = 0.0;
 
   pi = 3.14159265358;
+
+  cmd_vel_frame_ = controller_nh.param<std::string>("cmd_vel_frame",cmd_vel_frame_); //看看是什么命令模式
   return true;
 }
 
@@ -58,16 +61,12 @@ void HeroChassisController::update(const ros::Time &time, const ros::Duration &p
     az = target_az_;
   }
   
+
   kWheelRadius = 0.07625;
   k = 0.4;
 
-  const double target_fl = (vx - vy - k * az) / kWheelRadius;
-  const double target_fr = (vx + vy + k * az) / kWheelRadius;
-  const double target_bl = (vx + vy - k * az) / kWheelRadius;
-  const double target_br = (vx - vy + k * az) / kWheelRadius;
-
-  setpidcommand(target_fl,target_fr,target_bl,target_br,period);
-  
+  if(cmd_vel_frame_ == "odom") odom_cmd_vel(vx,vy,az,period);
+  else base_cmd_vel(vx,vy,az,period);
 
   double v_fl = left_front_wheel_joint_.getVelocity();  //得到当前速度
   double v_fr = right_front_wheel_joint_.getVelocity();
@@ -76,7 +75,7 @@ void HeroChassisController::update(const ros::Time &time, const ros::Duration &p
 
   const double base_vx_ = ( (v_fl + v_fr + v_bl + v_br)*kWheelRadius ) / 4.0;
   const double base_vy_ = ( (v_fr + v_bl - v_fl - v_br)*kWheelRadius ) / 4.0;
-  const double base_az_ = ( (v_fr + v_br - v_fl - v_bl)*kWheelRadius ) / (4.0 * k);  //正解将底盘的速度求出
+  const double base_az_ = ( (v_fr + v_br - v_fl - v_bl)*kWheelRadius ) / (4.0 * k);  //正解将底盘的角速度求出
 
   // 计算当前坐标 里面的位移向量 
   base_sx_ = base_vx_ * period.toSec();
@@ -85,19 +84,23 @@ void HeroChassisController::update(const ros::Time &time, const ros::Duration &p
   base_taz_ = base_az_ * period.toSec();
 
   odom_sx_ = base_sx_*cos(sum_odom_theta_) - base_sy_*sin(sum_odom_theta_);
-  odom_sy_ = base_sx_*sin(sum_odom_theta_) + base_sy_*cos(sum_odom_theta_);
+  odom_sy_ = base_sx_*sin(sum_odom_theta_) + base_sy_*cos(sum_odom_theta_); //这里直接用了  上一次的角度 
+                                                                            //但是我不知道该怎么办了...
 
   sum_odom_sx_ += odom_sx_;
   sum_odom_sy_ += odom_sy_;
   sum_odom_sz_ = 0.0;
-  sum_odom_theta_ += base_taz_;  //这里就完成了 现实坐标下的位置积累
+  sum_odom_theta_ += base_taz_;  //这里就完成了 base相对z轴旋转角度 
+                                 //当然 也就是 base 相对于 odom 的旋转角度
 
   if(sum_odom_theta_ >= 2*pi) sum_odom_theta_ -= 2*pi;
   if(sum_odom_theta_ <= -2*pi) sum_odom_theta_ +=2*pi;
 
+
   packOdometry(time,"odom","base_link",
                base_vx_,base_vy_,base_az_,sum_odom_theta_);
 
+  
 }
 
 void HeroChassisController::setpidcommand(const double &target_fl,
@@ -183,6 +186,41 @@ void HeroChassisController::packOdometry(const ros::Time & time,std::string fath
     odom_msg.twist.twist.angular.z = az;
 
     odom_pub.publish(odom_msg);
+
+    geometry_msgs::TransformStamped tf_msgs;  //偷懒了 不想多写一个四元数了...
+    tf_msgs.header.stamp = time;
+    tf_msgs.header.frame_id = father; 
+    tf_msgs.child_frame_id = child;
+
+    tf_msgs.transform.translation.x = sum_odom_sx_;
+    tf_msgs.transform.translation.y = sum_odom_sy_;
+    tf_msgs.transform.translation.z = 0.0;
+
+    tf_msgs.transform.rotation.x = q.x();
+    tf_msgs.transform.rotation.y = q.y();
+    tf_msgs.transform.rotation.z = q.z();
+    tf_msgs.transform.rotation.w = q.w();
+
+    tf_broadcaster_.sendTransform(tf_msgs);  // 发布tf
+}
+
+void HeroChassisController::base_cmd_vel(double vx,double vy, double az, const ros::Duration &period)  //发布base_命令
+{
+  const double target_fl = (vx - vy - k * az) / kWheelRadius;
+  const double target_fr = (vx + vy + k * az) / kWheelRadius;
+  const double target_bl = (vx + vy - k * az) / kWheelRadius;
+  const double target_br = (vx - vy + k * az) / kWheelRadius;
+
+  setpidcommand(target_fl,target_fr,target_bl,target_br,period);
+
+}
+
+void HeroChassisController::odom_cmd_vel(double vx,double vy,double az,const ros::Duration& period)
+{
+  double vx_base =  vx * cos(az) + vy * sin(az);
+  double vy_base = -vx * sin(az) + vy * cos(az);   //转换成base 的命令 
+  double az_base =  az;  //z 轴的旋转不用动? 吧.. 
+  base_cmd_vel(vx_base,vy_base,az_base,period);
 }
 
 PLUGINLIB_EXPORT_CLASS(hero_chassis_controller::HeroChassisController,
