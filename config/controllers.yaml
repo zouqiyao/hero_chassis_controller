@@ -1,6 +1,6 @@
 hero_chassis_controller:
   type: hero_chassis_controller/HeroChassisController
-  cmd_vel_frame: "odom"
+  cmd_vel_frame: "base"
 # 我控制的四个电机...
   joints: 
     - left_front_wheel_joint

@@ -5,7 +5,8 @@
 
 namespace hero_chassis_controller {
 
-bool HeroChassisController::init(hardware_interface::EffortJointInterface* hw,
+bool HeroChassisController::init(hardware_interface::EffortJointInterface* hw,  //这root_nh 和 controller_nh 的顺序不能换
+                                                                                //因为 manager 传递参数的时候是传入root 再传入
                                  ros::NodeHandle& root_nh,
                                  ros::NodeHandle& controller_nh) {
   try {
@@ -13,14 +14,14 @@ bool HeroChassisController::init(hardware_interface::EffortJointInterface* hw,
     right_front_wheel_joint_ = hw->getHandle("right_front_wheel_joint");
     left_back_wheel_joint_ = hw->getHandle("left_back_wheel_joint");
     right_back_wheel_joint_ = hw->getHandle("right_back_wheel_joint");
-    // 学长/姐 我这里就直接 .. getHandle 不想用 parameter 了...
+    //这里就直接 .. getHandle 不想用 parameter 了...
 
   } catch (const hardware_interface::HardwareInterfaceException& e) {
     ROS_ERROR_STREAM("HeroChassisController: failed to get joint handle: " << e.what());
     return false;
   }
 
-  ros::NodeHandle pid_nh(controller_nh, "wheel_pid");
+    ros::NodeHandle pid_nh(controller_nh, "wheel_pid");
 
   pid_fl_.init(pid_nh);
   pid_fr_.init(pid_nh);
@@ -28,8 +29,11 @@ bool HeroChassisController::init(hardware_interface::EffortJointInterface* hw,
   pid_br_.init(pid_nh); //这里给每一个控制器同一个 跟 Master 对话的句柄 拿P I D
 
   // 用 root_nh /cmd_vel
-  cmd_vel_sub = root_nh.subscribe("cmd_vel", 1, &HeroChassisController::callBack, this);
+  cmd_vel_sub = root_nh.subscribe("cmd_vel", 1, &HeroChassisController::callBack, this); //这里的subscriber 是spinner 线程托管
+                                                                                         //接受消息自动调用 callback 
+                                                                                         //this 告诉manager那个callback
   odom_pub = root_nh.advertise<nav_msgs::Odometry>("odom",10);
+
   base_sx_ = 0.0;
   base_sy_ = 0.0;
   base_sz_ = 0.0;
@@ -44,9 +48,17 @@ bool HeroChassisController::init(hardware_interface::EffortJointInterface* hw,
   sum_odom_sz_ = 0.0;
   sum_odom_theta_ = 0.0;
 
+  target_vx_ = 0.0;
+  target_vy_ = 0.0;
+  target_az_ = 0.0;
+
+
   pi = 3.14159265358;
 
+  my_pub_ = controller_nh.advertise<std_msgs::Float64>("my_double_topic", 10);
+
   cmd_vel_frame_ = controller_nh.param<std::string>("cmd_vel_frame",cmd_vel_frame_); //看看是什么命令模式
+
   return true;
 }
 
@@ -118,6 +130,9 @@ void HeroChassisController::setpidcommand(const double &target_fl,
   double effort_bl = pid_bl_.computeCommand(err_bl, period);
   double effort_br = pid_br_.computeCommand(err_br, period);
 
+  msg.data = effort_fl;
+  my_pub_.publish(msg);
+
   left_front_wheel_joint_.setCommand(effort_fl);
   right_front_wheel_joint_.setCommand(effort_fr);
   left_back_wheel_joint_.setCommand(effort_bl);
@@ -128,12 +143,13 @@ void HeroChassisController::setpidcommand(const double &target_fl,
 
 void HeroChassisController::starting(const ros::Time& /*time*/) {
 
+{
   std::lock_guard<std::mutex> lock(cmd_mutex_);
-
   // 重新 start 干掉上一条
   target_vx_ = 0.0;
   target_vy_ = 0.0;
   target_az_ = 0.0;
+}
 
   pid_fl_.reset();
   pid_fr_.reset();
@@ -161,6 +177,7 @@ void HeroChassisController::callBack(const geometry_msgs::Twist::ConstPtr &msg)
   target_az_ = msg->angular.z;
 
 }
+
 void HeroChassisController::packOdometry(const ros::Time & time,std::string father ,std::string child ,
                   double vx , double vy ,double az ,double theta_)
 {
@@ -210,15 +227,15 @@ void HeroChassisController::base_cmd_vel(double vx,double vy, double az, const r
   const double target_fr = (vx + vy + k * az) / kWheelRadius;
   const double target_bl = (vx + vy - k * az) / kWheelRadius;
   const double target_br = (vx - vy + k * az) / kWheelRadius;
-
+  // ROS_INFO("target_fl=%f  target_fr=%f  target_bl=%f  target_br=%f",target_fl,target_fr,target_bl,target_br);
   setpidcommand(target_fl,target_fr,target_bl,target_br,period);
 
 }
 
 void HeroChassisController::odom_cmd_vel(double vx,double vy,double az,const ros::Duration& period)
 {
-  double vx_base =  vx * cos(az) + vy * sin(az);
-  double vy_base = -vx * sin(az) + vy * cos(az);   //转换成base 的命令 
+  double vx_base =  vx * cos(sum_odom_theta_) + vy * sin(sum_odom_theta_);
+  double vy_base = -vx * sin(sum_odom_theta_) + vy * cos(sum_odom_theta_);   //转换成base 的命令 
   double az_base =  az;  //z 轴的旋转不用动? 吧.. 
   base_cmd_vel(vx_base,vy_base,az_base,period);
 }

@@ -12,7 +12,7 @@
 #include<cmath>
 #include <tf2_ros/transform_broadcaster.h>
 #include <geometry_msgs/TransformStamped.h>
-
+#include <std_msgs/Float64.h>
 
 namespace hero_chassis_controller {
 
@@ -56,7 +56,7 @@ class HeroChassisController
 
     ros::Publisher odom_pub;
     ros::Subscriber cmd_vel_sub;
-
+    ros::Publisher my_pub_;
     double kWheelRadius ;
     double k ;   //轮子
 
@@ -79,6 +79,9 @@ class HeroChassisController
     tf2_ros::TransformBroadcaster tf_broadcaster_; //创建 tf发布者
 
     std::string cmd_vel_frame_; //这个用来看 现在的命令形式
+
+    std_msgs::Float64 msg;
+
 };
 
 }  // namespace hero_chassis_controller
