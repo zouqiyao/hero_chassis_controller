@@ -1,0 +1,32 @@
+<launch>
+  <!-- ============================================================
+       实车启动文件
+       use_simulation:=false
+         - 去掉 <gazebo><plugin librm_robot_hw_sim.so>
+         - 保留 URDF 里的 4 个 <transmission>
+       ============================================================ -->
+
+  <param name="robot_description"
+         command="$(find xacro)/xacro $(find rm_description_for_task)/urdf/hero/hero.urdf.xacro
+                  load_chassis:=true use_simulation:=false roller_type:=simple"/>
+
+  <!-- 用 /joint_states 计算 base_link → 各 link 的 tf -->
+  <node name="robot_state_publisher" pkg="robot_state_publisher" type="robot_state_publisher"/>
+
+  <!-- rm_hw 的电机系数表：型号 -> act2pos / act2vel / effort2act -->
+  <rosparam file="$(find rm_hw)/config/actuator_coefficient.yaml" command="load" ns="rm_hw"/>
+
+  <!-- 硬件配置：can0 3508，ID 0x201~0x204 -->
+  <rosparam file="$(find hero_chassis_controller)/config/hw_config.yaml" command="load"/>
+
+  <!-- 硬件接口节点：内部会打开 can0 并启动接收线程 -->
+  <node name="rm_hw" pkg="rm_hw" type="rm_hw" output="screen"/>
+
+  <!-- 控制器配置（必须先于 spawner 加载） -->
+  <rosparam file="$(find hero_chassis_controller)/config/controllers.yaml" command="load"/>
+
+  <!-- 加载控制器：joint_state_controller 发布 /joint_states，hero 控制器驱动底盘 -->
+  <node name="controller_spawner" pkg="controller_manager" type="spawner"
+        respawn="false" output="screen"
+        args="joint_state_controller hero_chassis_controller"/>
+</launch>

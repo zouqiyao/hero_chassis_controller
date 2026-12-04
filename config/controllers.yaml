@@ -1,7 +1,7 @@
 hero_chassis_controller:
   type: hero_chassis_controller/HeroChassisController
   cmd_vel_frame: "base"
-# 我控制的四个电机...
+# 四个电机...(command set lb rf rb =0)
   joints: 
     - left_front_wheel_joint
     - left_back_wheel_joint
@@ -11,8 +11,13 @@ hero_chassis_controller:
 # 轮子的pid 参数
   wheel_pid:
     publish_state: true
-    p: 10.0
-    i: 0.1
-    d: 0.1
+    p: 1.0
+    i: 0.0
+    d: 0.0
     i_clamp_max: 10.0
     i_clamp_min: -10.0
+
+joint_state_controller:
+  type: joint_state_controller/JointStateController
+  publish_rate: 100 #这里新建一个节点来 发送数据  这个节点直接就在 JointStateInterface 里面拿到句柄
+                    #将所有的 transmission 而来的 Joint 的数据都发到 /joint_states 上来

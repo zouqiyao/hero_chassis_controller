@@ -109,8 +109,8 @@ void HeroChassisController::update(const ros::Time &time, const ros::Duration &p
   if(sum_odom_theta_ <= -2*pi) sum_odom_theta_ +=2*pi;
 
 
-  packOdometry(time,"odom","base_link",
-               base_vx_,base_vy_,base_az_,sum_odom_theta_);
+  // packOdometry(time,"odom","base_link",
+  //              base_vx_,base_vy_,base_az_,sum_odom_theta_);
 
   
 }
@@ -134,9 +134,9 @@ void HeroChassisController::setpidcommand(const double &target_fl,
   my_pub_.publish(msg);
 
   left_front_wheel_joint_.setCommand(effort_fl);
-  right_front_wheel_joint_.setCommand(effort_fr);
-  left_back_wheel_joint_.setCommand(effort_bl);
-  right_back_wheel_joint_.setCommand(effort_br);                         
+  right_front_wheel_joint_.setCommand(effort_fr*0);
+  left_back_wheel_joint_.setCommand(effort_bl*0);
+  right_back_wheel_joint_.setCommand(effort_br*0);                         
    
 }
 
